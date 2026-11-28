@@ -56,8 +56,25 @@ h1{font-size:26px;margin-bottom:24px;text-shadow:0 0 14px #8b5cf6;overflow-wrap:
 const $ = id => document.getElementById(id);
 const music = $('music');
 music.volume = 0.5;
+let ctx, gain;
+
+// iPhone не даёт менять music.volume, поэтому громкость идёт через Web Audio
+function setupAudio() {
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (ctx || !AudioCtx || location.protocol === 'file:') return;
+  // чтобы на iPhone звук играл и в беззвучном режиме
+  if (navigator.audioSession) navigator.audioSession.type = 'playback';
+  ctx = new AudioCtx();
+  gain = ctx.createGain();
+  ctx.createMediaElementSource(music).connect(gain);
+  gain.connect(ctx.destination);
+  music.volume = 1;
+  gain.gain.value = Number($('volume').value);
+}
 
 function play() {
+  setupAudio();
+  if (ctx && ctx.state !== 'running') ctx.resume();
   music.play()
     .then(() => $('error').hidden = true)
     .catch(() => $('error').hidden = false);
@@ -69,7 +86,11 @@ $('enter').onclick = () => {
   play();
 };
 $('toggle').onclick = () => music.paused ? play() : music.pause();
-$('volume').oninput = e => music.volume = e.target.value;
+$('volume').oninput = e => {
+  const value = Number(e.target.value);
+  if (gain) gain.gain.value = value;
+  else music.volume = value;
+};
 music.onplay = () => $('toggle').textContent = 'Пауза';
 music.onpause = () => $('toggle').textContent = 'Играть';
 </script>
